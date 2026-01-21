@@ -2,36 +2,13 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { kv } from "@vercel/kv";
 
-/*
-  NOTE:
-  This file combines frontend + backend logic.
-  Vercel automatically splits server actions from client code.
-*/
+const GOOGLE_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbyWjr07AU5m2hvEZpjYL1bqwuydoOe7qvmu10GxM8P2CbgE9tYq82s2Jsd9NNAml4hpRg/exec";
 
-const PRIZES = [0, 10, 20, 30, 40];
+// 🔒 SAME SECRET AS APPS SCRIPT
+const SECRET_KEY = "CHANGE_THIS_TO_A_LONG_RANDOM_STRING";
 
-// ---- SERVER ACTION (runs on server only) ----
-export async function drawOnce(respondentId) {
-  "use server";
-
-  if (!respondentId) {
-    throw new Error("Respondent ID missing");
-  }
-
-  const existing = await kv.get(respondentId);
-  if (existing !== null) {
-    return existing;
-  }
-
-  const prize = PRIZES[Math.floor(Math.random() * PRIZES.length)];
-  await kv.set(respondentId, prize);
-
-  return prize;
-}
-
-// ---- CLIENT PAGE ----
 export default function Page() {
   const params = useSearchParams();
   const respondentId = params.get("rid");
@@ -43,12 +20,28 @@ export default function Page() {
   async function handleDraw() {
     setLoading(true);
     setError(null);
+
     try {
-      const result = await drawOnce(respondentId);
-      setPrize(result);
+      const res = await fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          respondentId: respondentId,
+          secret: SECRET_KEY
+        })
+      });
+
+      const data = await res.json();
+
+      if (data.error) {
+        throw new Error(data.error);
+      }
+
+      setPrize(data.prize);
     } catch (err) {
-      setError(err.message);
+      setError("Draw failed. Please contact supervisor.");
     }
+
     setLoading(false);
   }
 
@@ -56,7 +49,7 @@ export default function Page() {
     return (
       <div style={{ textAlign: "center", marginTop: 50 }}>
         <h3>Invalid link</h3>
-        <p>Respondent ID missing.</p>
+        <p>Respondent ID missing</p>
       </div>
     );
   }
